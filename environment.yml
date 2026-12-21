@@ -1,0 +1,9 @@
+name: site2seed-cdsno
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::python=3.12
+  - conda-forge::numpy=2.2.2
+  - conda-forge::mafft=7.526
+  - bioconda::infernal=1.1.5

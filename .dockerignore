@@ -1,0 +1,3 @@
+# The image needs only the environment; keep data/, results and work/ out of the build
+*
+!environment.yml

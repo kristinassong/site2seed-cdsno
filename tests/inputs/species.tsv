@@ -1,0 +1,4 @@
+species	sites	snornas
+Homo_sapiens	Homo_sapiens_modifications.tsv	Homo_sapiens_snoRNA.tsv
+Saccharomyces_cerevisiae	Saccharomyces_cerevisiae_modifications.tsv	Saccharomyces_cerevisiae_snoRNA.tsv
+Arabidopsis_thaliana	Arabidopsis_thaliana_modifications.tsv	Arabidopsis_thaliana_snoRNA.tsv

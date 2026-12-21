@@ -1,0 +1,2 @@
+species	snorna_id	sequence	name	box_c	box_d_prime	box_c_prime	box_d	guide_d_prime	guide_d	rfam_id	rfam_family	clan_id	accession	start	end	strand	reference	SGDID
+Saccharomyces_cerevisiae	YNCM0026C	UCAAAUGAUGUAAUAACAUAUUUGCUACUUCAGAUGGAACUUUGAGUUCCGAAUGAGACAUACCAAUUAUCACCAAGAUCUCUGAUGAA	snR24	NA	NA	NA	NA	NA	NA	RF00069	SNORD24	NA	NA	NA	NA	NA	SGD_R64-5-1	S000007501

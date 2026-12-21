@@ -1,0 +1,4 @@
+species	snorna_id	rrna_name	position	nucleotide	modification	guide	guide_box	method	reference
+Saccharomyces_cerevisiae	YNCM0026C	25S	1437	C	Nm	NA	NA	NA	Sloan_et_al_2016
+Saccharomyces_cerevisiae	YNCM0026C	25S	1449	A	Nm	NA	NA	NA	Sloan_et_al_2016
+Saccharomyces_cerevisiae	YNCM0026C	25S	1450	G	Nm	NA	NA	NA	Sloan_et_al_2016
