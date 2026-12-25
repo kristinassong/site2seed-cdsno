@@ -1,4 +1,4 @@
-species	snorna_id	rrna_name	position	nucleotide	modification	guide	guide_box	method	reference
-Homo_sapiens	snoDB0445	28S	2338	C	Nm	NA	NA	NA	snoDB3
-Homo_sapiens	snoDB0994	28S	2350	A	Nm	NA	NA	NA	snoDB3
-Homo_sapiens	snoDB0445	28S	2352	C	Nm	NA	NA	NA	snoDB3
+species	snorna_id	rrna	position	nucleotide	modification	guide	guide_box	reference
+Homo_sapiens	snoDB0445	28S	2338	C	Nm	NA	NA	snoDB3
+Homo_sapiens	snoDB0994	28S	2350	A	Nm	NA	NA	snoDB3
+Homo_sapiens	snoDB0445	28S	2352	C	Nm	NA	NA	snoDB3

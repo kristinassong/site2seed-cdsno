@@ -1,7 +1,7 @@
 #!/usr/bin/env nextflow
 // site2seed-cdsno: from conserved rRNA Nm sites to candidate Rfam SEED alignments for box C/D snoRNA families.
 
-include { VALIDATE_INPUTS; SPECIES_TREE } from './modules/validate_inputs'
+include { VALIDATE_INPUTS; SPECIES_TREE; CHECK_COORDINATES } from './modules/validate_inputs'
 include { ALIGN_RRNA; MAP_SITES         } from './modules/map_sites'
 include { GROUP_CANDIDATES              } from './modules/group_candidates'
 include { TEST_HOMOLOGY                 } from './modules/test_homology'
@@ -49,13 +49,28 @@ workflow {
         storeDir: "${params.outdir}/validate_inputs",
     )
 
+    // One list of everything flagged, for review
+    VALIDATE_INPUTS.out.flags.collectFile(
+        name: 'validation_flags.tsv',
+        keepHeader: true,
+        sort: { tsv -> tsv.name },
+        storeDir: "${params.outdir}/validate_inputs",
+    )
+
+    snornas_ch = VALIDATE_INPUTS.out.snornas.collect(sort: { tsv -> tsv.name })
+
+    // Optional: compare the snoRNA sequences with their genome coordinates
+    if (params.check_coordinates) {
+        def previous = file("${params.outdir}/check_coordinates/coordinates.tsv")
+        CHECK_COORDINATES(snornas_ch, previous.exists() ? previous : [], SPECIES_TREE.out.tree)
+    }
+
     // 2a. Align rRNAs to their Rfam CMs, once every species has passed step 1
     validated = VALIDATE_INPUTS.out.summary.collect().combine(SPECIES_TREE.out.tree).map { _files -> true }
     ALIGN_RRNA(rrna_ch.combine(validated).map { rrna, fasta, cm, _ok -> [rrna, fasta, cm] })
 
     // 2b. Map sites to rRNA alignment columns
     if (params.stop_after != 'align') {
-        snornas_ch = VALIDATE_INPUTS.out.snornas.collect(sort: { tsv -> tsv.name })
         MAP_SITES(
             VALIDATE_INPUTS.out.sites.collect(sort: { tsv -> tsv.name }),
             ALIGN_RRNA.out.alignment.collect(sort: { afa -> afa.name }),

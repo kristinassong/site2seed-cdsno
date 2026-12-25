@@ -1,5 +1,5 @@
-species	snorna_id	rrna_name	position	nucleotide	modification	guide	guide_box	method	reference
-Arabidopsis_thaliana	At4gCDbox113.1	25S	1459	A	Nm	AAAAUAUUUGCUACUC	D'	ribomethseq	Azevedo-Favory_et_al_2021
-Arabidopsis_thaliana	At4gCDbox113.1	25S	1447	C	Nm	UUUACCACCAAGAUCU	D	ribomethseq	Azevedo-Favory_et_al_2021
-Arabidopsis_thaliana	At5gCDbox113.2	25S	1459	A	Nm	AAAAUAUUUGCUACUC	D'	ribomethseq	Azevedo-Favory_et_al_2021
-Arabidopsis_thaliana	At5gCDbox113.2	25S	1447	C	Nm	UUACCACCAAGAUCU	D	ribomethseq	Azevedo-Favory_et_al_2021
+species	snorna_id	rrna	position	nucleotide	modification	guide	guide_box	reference
+Arabidopsis_thaliana	At4gCDbox113.1	25S	1459	A	Nm	AAAAUAUUUGCUACUC	D'	Azevedo-Favory_et_al_2021
+Arabidopsis_thaliana	At4gCDbox113.1	25S	1447	C	Nm	UUUACCACCAAGAUCU	D	Azevedo-Favory_et_al_2021
+Arabidopsis_thaliana	At5gCDbox113.2	25S	1459	A	Nm	AAAAUAUUUGCUACUC	D'	Azevedo-Favory_et_al_2021
+Arabidopsis_thaliana	At5gCDbox113.2	25S	1447	C	Nm	UUACCACCAAGAUCU	D	Azevedo-Favory_et_al_2021
