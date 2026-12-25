@@ -12,7 +12,7 @@ process VALIDATE_INPUTS {
 
     output:
     path "${meta.id}_modifications.validated.tsv", emit: sites
-    path "${meta.id}_snoRNA.validated.tsv", emit: snornas
+    tuple val(meta), path("${meta.id}_snoRNA.validated.tsv"), emit: snornas
     path "${meta.id}_flags.tsv", emit: flags
     path "${meta.id}_summary.tsv", emit: summary
 

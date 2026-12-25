@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Step 2b. Find the rRNA alignment column of every Nm site.
+"""Step 2d. Find the rRNA alignment column of every Nm site.
 
-Adds these columns to the validated site tables:
+Adds these columns to the validated site tables. Sites that step 1 could not check are left out.
   site_id             <rrna>_<alignment_column>; sites with the same site_id are at the same place
   joined_position     position in the aligned rRNA. Differs from `position` only for rRNAs stored as
                       pieces (e.g. T. brucei 28S_beta), which are joined before the alignment
@@ -11,7 +11,7 @@ Adds these columns to the validated site tables:
                       insert column are not reliably aligned with each other
   reference_position  position of the same column in the reference species (NA if it has a gap there)
 
-usage: map_sites.py --sites *.sites.tsv --alignments *_cmalign.fa --pieces *_pieces.tsv
+usage: map_sites.py --sites *_modifications.validated.tsv --alignments *_cmalign.fa --pieces *_pieces.tsv
                     --reference Homo_sapiens --out site_columns.tsv
 """
 import argparse
@@ -87,10 +87,13 @@ def main():
         for r in read_tsv(path):
             pieces[r['piece_id']] = (r['joined_id'], int(r['start']))
 
-    out, header = [], None
+    out, header, skipped = [], None, 0
     for path in a.sites:
         for r in read_tsv(path):
             header = header or list(r)
+            if r['guide_check'] == 'not_checked':      # a data problem, reported in step 1
+                skipped += 1
+                continue
             record, start = pieces.get(r['rrna_record'], (r['rrna_record'], 1))
             where = f'{r["species"]} {r["snorna_id"]} {r["rrna_name"]} {r["position"]}'
             if record not in index:
@@ -105,6 +108,8 @@ def main():
                      model_position=model, in_model='yes' if in_model else 'no',
                      reference_position=reference[record].get(column, 'NA'))
             out.append(r)
+    if skipped:
+        print(f'{skipped} sites skipped: data problems, see the flags of step 1', file=sys.stderr)
     if not out:
         die('no sites to map')
 

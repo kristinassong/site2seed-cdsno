@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Box C/D snoRNA-guided Nm sites</title>
+<!-- the fonts are optional: loaded in the background, so the page also works offline -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" media="print" onload="this.media='all'">
+<style>
+/* Layout: control bar over a wrapped, block-by-block alignment; a sticky column inspector on the right (stacks below on narrow screens); conserved-column table at the end. */
+:root{
+  --bg:#f6f7f6; --panel:#ffffff; --fg:#1c2421; --muted:#5d6b66; --line:#d9dfdc;
+  --site:#c2410c; --site-bg:#fde3d3; --site-lo:#f1ebe6; --hit:#1d4ed8; --sel:#0f766e;
+  --ins:#a3aeaa; --strip:#7c8a85;
+  --g0:#0072B2; --g1:#B07A00; --g2:#009E73; --g3:#CC79A7; --g4:#D55E00; --g5:#7F3C8D; --g6:#4B7F1F; --g7:#666666;
+  --font-ui:"IBM Plex Sans",system-ui,sans-serif; --font-head:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --font-seq:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121715; --panel:#1a211e; --fg:#e4ebe8; --muted:#97a6a0; --line:#2c3531;
+  --site:#fb923c; --site-bg:#5a2a12; --site-lo:#2a2421; --hit:#93b4ff; --sel:#5eead4;
+  --ins:#5b6762; --strip:#8a9a94;
+  --g0:#56B4E9; --g1:#E6B13A; --g2:#3fcf9e; --g3:#e3a3c7; --g4:#ff8a4c; --g5:#c39bd3; --g6:#a3d468; --g7:#a8b3ae; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121715; --panel:#1a211e; --fg:#e4ebe8; --muted:#97a6a0; --line:#2c3531;
+  --site:#fb923c; --site-bg:#5a2a12; --site-lo:#2a2421; --hit:#93b4ff; --sel:#5eead4;
+  --ins:#5b6762; --strip:#8a9a94;
+  --g0:#56B4E9; --g1:#E6B13A; --g2:#3fcf9e; --g3:#e3a3c7; --g4:#ff8a4c; --g5:#c39bd3; --g6:#a3d468; --g7:#a8b3ae; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-ui);font-size:14px;line-height:1.45}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px;max-width:1600px;margin:0 auto;display:grid;gap:16px}
+header{display:grid;gap:4px}
+h1{font-family:var(--font-head);font-size:1.6rem;margin:0;text-wrap:balance;letter-spacing:.01em}
+.sub{color:var(--muted);max-width:75ch;margin:0}
+.stats{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--muted);font-size:.85rem;font-variant-numeric:tabular-nums}
+.stats b{color:var(--fg);font-weight:600}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:6px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.tabs{display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:2px}
+.tabs button{border:0;background:transparent;color:var(--muted);font:600 .85rem var(--font-ui);padding:5px 12px;border-radius:4px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--panel);color:var(--fg);box-shadow:0 0 0 1px var(--line)}
+label.ctl{display:flex;gap:6px;align-items:center;font-size:.85rem;color:var(--muted);cursor:pointer}
+label.ctl input[type=range]{width:110px}
+input[type=search],input[type=number]{font:inherit;font-size:.85rem;padding:5px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--fg);width:150px}
+input[type=number]{width:90px}
+button.go{font:600 .8rem var(--font-ui);padding:5px 10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:4px;cursor:pointer}
+:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;color:var(--muted);align-items:center}
+.sw{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;margin-right:4px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:16px;align-items:start}
+@media (max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
+#aln{min-width:0;display:grid;gap:14px}
+pre.blk{margin:0;font-family:var(--font-seq);font-size:12px;line-height:1.5;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px 8px 18px;overflow-x:auto}
+.lab{font-family:var(--font-seq);font-size:12px;font-weight:600}
+.lab.g0{color:var(--g0)}.lab.g1{color:var(--g1)}.lab.g2{color:var(--g2)}.lab.g3{color:var(--g3)}.lab.g4{color:var(--g4)}.lab.g5{color:var(--g5)}.lab.g6{color:var(--g6)}.lab.g7{color:var(--g7)}
+.rul{color:var(--muted)}
+.str{color:var(--strip)}
+.str a{color:var(--site);text-decoration:none;cursor:pointer}
+.str a.sel{color:var(--sel);font-weight:600}
+.ins{color:var(--ins)}
+mark{background:var(--site-bg);color:var(--site);font:inherit;font-weight:600;padding:0;margin:0;cursor:pointer;border-radius:2px}
+pre.blk *{letter-spacing:0}
+mark.lo{background:var(--site-lo);color:var(--muted);font-weight:400}
+mark.hit{outline:2px solid var(--hit);outline-offset:-1px}
+mark.sel{background:var(--sel);color:var(--panel)}
+aside{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px;display:grid;gap:8px;max-height:calc(100vh - 90px);overflow:auto;min-width:0}
+@media (max-width:1000px){aside{position:static;max-height:none}}
+aside h2{font-family:var(--font-head);font-size:1.05rem;margin:0}
+aside .meta{color:var(--muted);font-size:.82rem;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:.82rem}
+th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:500;font-size:.8rem;letter-spacing:.01em}
+td.sp{font-style:italic;white-space:nowrap}
+td.nm{color:var(--site);font-weight:600;font-family:var(--font-seq)}
+td.no{color:var(--muted);font-family:var(--font-seq)}
+td.sn{font-family:var(--font-seq);font-size:.78rem;word-break:break-word}
+.empty{color:var(--muted);font-size:.88rem}
+section.cons{display:grid;gap:10px;margin-top:20px}
+section.cons h2{font-family:var(--font-head);font-size:1.15rem;margin:0;line-height:1.2}
+.tblwrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.tblwrap tr{cursor:pointer}
+.tblwrap tr:hover td{background:var(--bg)}
+.refs td{white-space:nowrap}
+.refs td:last-child{white-space:normal;min-width:260px}
+.refs td.lab{font-family:var(--font-ui);font-size:.85rem;font-weight:600}
+.refs td.acc{font-family:var(--font-seq);font-size:.76rem}
+.refs a{color:var(--sel)}
+.refs tr{cursor:auto}
+.tblwrap th:first-child,.tblwrap td:first-child{padding-left:16px}
+.tblwrap th,.tblwrap td{vertical-align:middle}
+#consTbl th:nth-child(-n+3),#consTbl td:nth-child(-n+3){text-align:center;font-variant-numeric:tabular-nums}
+.refs td{padding-block:6px}
+.refs th{text-transform:none;letter-spacing:.01em;font-size:.8rem}
+.refs td{line-height:1.3}
+.dots{white-space:nowrap;font-family:var(--font-seq);letter-spacing:1px}
+.d{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:2px;background:var(--line)}
+.d.on.g0{background:var(--g0)}.d.on.g1{background:var(--g1)}.d.on.g2{background:var(--g2)}.d.on.g3{background:var(--g3)}.d.on.g4{background:var(--g4)}.d.on.g5{background:var(--g5)}.d.on.g6{background:var(--g6)}.d.on.g7{background:var(--g7)}
+#status{color:var(--muted);font-size:.85rem}
+/* Rfam / clan tags: one hue per ID within the open column (--h set inline) */
+.tag{display:inline-block;font-family:var(--font-seq);font-size:.74rem;padding:1px 5px;border-radius:3px;white-space:nowrap;text-decoration:none;
+  background:hsl(var(--h) 75% 91%);color:hsl(var(--h) 60% 27%)}
+a.tag:hover{box-shadow:0 0 0 1px currentColor}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .tag{background:hsl(var(--h) 35% 24%);color:hsl(var(--h) 75% 80%)}}
+:root[data-theme="dark"] .tag{background:hsl(var(--h) 35% 24%);color:hsl(var(--h) 75% 80%)}
+.none{color:var(--muted);font-size:.74rem}
+#detail td,#detail th{padding:3px 5px}
+#detail td.sn{white-space:nowrap;word-break:normal}
+#detail .id{display:block;color:var(--muted);font-size:.7rem}
+#detail tr.cont td{border-top:0}
+#detail tbody tr.grp td{border-bottom:0}
+@media (prefers-reduced-motion:no-preference){mark{transition:background .12s}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Box C/D snoRNA-guided Nm sites in <span id="nSp"></span> eukaryotes</h1>
+    <p class="sub" style="max-width:none">The rRNAs are aligned to the Rfam eukaryotic rRNA models (<span id="release"></span>). Every <span style="white-space:nowrap">2′-O-methylated</span> nucleotide guided by a box C/D snoRNA is highlighted.<br>Click a highlighted nucleotide to see its guide snoRNAs in every species, with their current Rfam family and clan.</p>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <div class="bar" role="toolbar" aria-label="Alignment controls">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <label class="ctl"><input type="checkbox" id="hideIns" checked> Hide insert columns without Nm sites</label>
+    <label class="ctl"><input type="checkbox" id="compact"> Nm columns only</label>
+    <label class="ctl">Min. species <input type="range" id="minSp" min="1" max="1" value="1"><b id="minSpV">1</b></label>
+    <label class="ctl" for="q">Search</label><input type="search" id="q" placeholder="snoRNA, Rfam or clan ID" style="width:190px">
+    <label class="ctl" for="hp"><span class="refsp"></span> pos.</label><input type="number" id="hp" min="1" placeholder="position"><button class="go" id="hpGo">Go</button>
+  </div>
+
+  <div class="legend">
+    <span><span class="sw" style="background:var(--site-bg);box-shadow:inset 0 0 0 1px var(--site)"></span>Nm site</span>
+    <span><span class="sw" style="background:var(--site-lo)"></span>Nm site in a column below the species threshold</span>
+    <span><span class="sw" style="background:transparent;box-shadow:inset 0 0 0 2px var(--hit)"></span>search match</span>
+    <span>Strip above each block: number of species with Nm in that column (▁ = 1 … █ = 8+)</span>
+    <span id="clades" style="display:contents"></span>
+  </div>
+
+  <div class="main">
+    <div id="aln"><p id="status">Loading alignment…</p></div>
+    <aside id="detail" aria-live="polite"><h2>Column inspector</h2><p class="empty">Click a highlighted nucleotide or a mark in the strip above a block.</p></aside>
+  </div>
+
+  <section class="cons">
+    <h2 id="consTitle">Conserved Nm columns</h2>
+    <p class="sub" style="font-size:.85rem;max-width:none">Alignment columns methylated in at least the chosen number of species, most widely shared first. Sites in insert columns are shown in the alignment above but not counted as conserved, because these columns are not reliably aligned between species. Click a row to open it.</p>
+    <div class="tblwrap"><table id="consTbl"></table></div>
+  </section>
+
+  <section class="cons">
+    <h2>Data sources</h2>
+    <div class="tblwrap refs"><table id="refTbl"></table></div>
+  </section>
+</div>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const SHORT=s=>{const [g,e]=s.split('_');return g[0]+'. '+e};
+const GLYPH=' ▁▂▃▄▅▆▇█';
+let D=null, mol=null, sel=null, M={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function prep(){
+  for(const [m,a] of Object.entries(D.alignments)){
+    const byKey={}, byCol={};
+    for(const s of a.sites){byKey[s.row+':'+s.col]=s;(byCol[s.col]=byCol[s.col]||[]).push(s)}
+    const nsp={};for(const c in byCol)nsp[c]=new Set(byCol[c].map(s=>s.species)).size;
+    const humanCol={};for(const [c,p] of Object.entries(a.human_pos))humanCol[p]=+c;
+    M[m]={a,byKey,byCol,nsp,insert:new Set(a.insert),humanCol};
+  }
+  let n=0,cells=0;for(const m in M){cells+=M[m].a.sites.length;n+=M[m].a.sites.reduce((t,s)=>t+s.snoRNAs.length,0)}
+  const mols=Object.keys(M),nSp=D.order.length;
+  $('nSp').textContent=nSp;$('minSp').max=nSp;$('release').textContent='Rfam '+D.release;
+  document.querySelectorAll('.refsp').forEach(e=>e.textContent=D.reference==='Homo_sapiens'?'Human':SHORT(D.reference));
+  $('tabs').innerHTML=mols.map(m=>`<button role="tab" data-m="${m}" aria-selected="false">${m}</button>`).join('');
+  $('clades').innerHTML=D.clades.map((c,i)=>`<span><span class="sw" style="background:var(--g${i%8})"></span>${esc(c)}</span>`).join('');
+  $('stats').innerHTML=`<span><b>${nSp}</b> species</span><span><b>${cells.toLocaleString()}</b> Nm sites</span><span><b>${n.toLocaleString()}</b> site–snoRNA pairs</span>`+
+    mols.map(m=>[m,M[m]]).map(([m,x])=>`<span>${m}: <b>${Object.keys(x.byCol).length}</b> Nm columns of ${x.a.length.toLocaleString()}</span>`).join('');
+}
+function renderRefs(){
+  const mols=Object.keys(M);
+  let h='<thead><tr><th>Species</th>'+mols.map(m=>`<th>${m} rRNA</th>`).join('')+'<th>Nm sites and guide snoRNAs</th></tr></thead><tbody>';
+  for(const sp of D.order){const r=D.sources[sp];
+    h+=`<tr><td class="sp lab g${D.group[sp]}"><em>${esc(sp.replace('_',' '))}</em></td>`+mols.map(m=>`<td class="acc">${esc(r.rrna[m]??'–')}</td>`).join('')+`<td>${esc(r.references.join('; ')||'–')}</td></tr>`}
+  $('refTbl').innerHTML=h+'</tbody>';
+}
+function visibleCols(){
+  const X=M[mol],min=+$('minSp').value,cols=[];
+  for(let c=0;c<X.a.length;c++){
+    const has=X.byCol[c];
+    if($('compact').checked){if(has&&X.nsp[c]>=min)cols.push(c);continue}
+    if($('hideIns').checked&&X.insert.has(c)&&!has)continue;
+    cols.push(c);
+  }
+  return cols;
+}
+function charWidth(){
+  const p=document.createElement('pre');p.className='blk';p.style.cssText='position:absolute;visibility:hidden;padding:0;border:0';p.textContent='A'.repeat(100);
+  document.body.appendChild(p);const w=p.getBoundingClientRect().width/100;p.remove();return w||7.2;
+}
+function render(){
+  const X=M[mol],min=+$('minSp').value,q=$('q').value.trim().toLowerCase(),rows=X.a.rows;
+  const cols=visibleCols();
+  const labW=Math.max(...rows.map(r=>SHORT(r.species).length))+2;
+  const box=$('aln').getBoundingClientRect().width-32, cw=charWidth();
+  let W=Math.floor(box/cw)-labW; W=Math.max(20,Math.min(150,Math.floor(W/10)*10||W));
+  const compact=$('compact').checked;
+  let html='';
+  for(let b=0;b<cols.length;b+=W){
+    const bc=cols.slice(b,b+W);
+    // ruler: alignment column numbers (1-based) every 10, or column count in compact mode
+    let ruler=Array(bc.length).fill(' ');
+    if(!compact){bc.forEach((c,i)=>{const n=c+1;if(n%10===0){const s=String(n);for(let k=0;k<s.length;k++){const j=i-s.length+1+k;if(j>=0)ruler[j]=s[k]}}})}
+    else{const s=`${bc.length} Nm columns`;for(let k=0;k<s.length&&k<ruler.length;k++)ruler[k]=s[k]}
+    let strip='';
+    for(const c of bc){const n=X.nsp[c];if(n){const g=GLYPH[Math.min(8,n)];strip+=`<a data-c="${c}" class="${sel===c?'sel':''}" title="Column ${c+1}: ${n} species">${g}</a>`}else strip+=' '}
+    html+=`<pre class="blk">${' '.repeat(labW)}<span class="rul">${esc(ruler.join(''))}</span>\n${' '.repeat(labW)}<span class="str">${strip}</span>\n`;
+    rows.forEach((r,ri)=>{
+      const lab=SHORT(r.species);
+      let line=`<span class="lab g${D.group[r.species]}" title="${esc(r.species.replace('_',' ')+' · '+r.label)}">${esc(lab.padEnd(labW))}</span>`;
+      let plain='';
+      for(const c of bc){
+        const ch=r.seq[c], s=X.byKey[ri+':'+c];
+        if(s){
+          if(plain){line+=plain;plain=''}
+          const lo=X.nsp[c]<min, hit=q&&s.snoRNAs.some(x=>(x.id+' '+x.name+' '+x.rfam+' '+x.family+' '+x.clan).toLowerCase().includes(q));
+          line+=`<mark data-c="${c}" class="${lo?'lo':''}${hit?' hit':''}${sel===c?' sel':''}" title="${esc(SHORT(s.species)+' '+s.rRNA+' '+s.nt+'m'+s.pos+' — '+s.snoRNAs.map(x=>x.name).join(', '))}">${ch}</mark>`;
+        }else if(X.insert.has(c)||ch==='.'||(ch>='a'&&ch<='z')){if(plain){line+=plain;plain=''}line+=`<span class="ins">${ch}</span>`}
+        else plain+=ch;
+      }
+      html+=line+plain+'\n';
+    });
+    html+='</pre>';
+  }
+  $('aln').innerHTML=html||'<p id="status">No columns match these settings.</p>';
+  renderCons();
+}
+function renderCons(){
+  const X=M[mol],min=Math.max(2,+$('minSp').value);
+  const cols=Object.keys(X.byCol).map(Number).filter(c=>X.nsp[c]>=min&&!X.insert.has(c)).sort((a,b)=>X.nsp[b]-X.nsp[a]||a-b);
+  $('consTitle').textContent=`Conserved Nm columns in ${mol} (methylated in ≥ ${min} species)`;
+  let h=`<thead><tr><th>Column</th><th>${D.reference==='Homo_sapiens'?'Human':esc(SHORT(D.reference))} pos.</th><th>Species</th><th>Which species</th><th>Guide snoRNAs</th></tr></thead><tbody>`;
+  for(const c of cols){
+    const sp=new Set(X.byCol[c].map(s=>s.species));
+    const dots=D.order.map(s=>`<span class="d ${sp.has(s)?'on':''} g${D.group[s]}" title="${s.replace('_',' ')}"></span>`).join('');
+    const guides=[...new Set(X.byCol[c].flatMap(s=>s.snoRNAs.map(x=>x.name)))];
+    h+=`<tr data-c="${c}" tabindex="0"><td>${c+1}</td><td>${X.a.human_pos[c]??'–'}</td><td><b>${X.nsp[c]}</b></td><td class="dots">${dots}</td><td class="sn">${esc(guides.slice(0,8).join(', '))}${guides.length>8?' …':''}</td></tr>`;
+  }
+  $('consTbl').innerHTML=h+'</tbody>'+(cols.length?'':'<tbody><tr><td colspan="5" class="empty">No column is methylated in this many species.</td></tr></tbody>');
+}
+function inspect(c){
+  sel=c;const X=M[mol];
+  document.querySelectorAll('mark.sel,.str a.sel').forEach(e=>e.classList.remove('sel'));
+  document.querySelectorAll(`mark[data-c="${c}"],.str a[data-c="${c}"]`).forEach(e=>e.classList.add('sel'));
+  let h=`<h2>${mol} column ${c+1}</h2><div class="meta">${D.reference==='Homo_sapiens'?'Human':esc(SHORT(D.reference))} ${esc(X.a.ref_label)} position ${X.a.human_pos[c]??'– (gap)'} · Nm in <b>${X.nsp[c]||0}</b> of ${D.order.length} species${X.insert.has(c)?' · insert column: not reliably aligned between species':''}</div>`;
+  // same ID -> same colour within this column (hues spaced by the golden angle, in order of first appearance)
+  const hue={};let k=0;const H=id=>hue[id]??=Math.round((200+137.5*k++)%360);
+  h+='<table><thead><tr><th>Species</th><th>Site</th><th>snoRNA</th><th>Rfam ID</th><th>Clan ID</th></tr></thead><tbody>';
+  X.a.rows.forEach((r,ri)=>{
+    const ch=r.seq[c],s=X.byKey[ri+':'+c];
+    const lab=SHORT(r.species);
+    if(s){
+      const n=s.snoRNAs.length||1, site=`${s.nt}m${s.pos}${s.piece?' '+s.piece:''}`;
+      for(let i=0;i<n;i++){
+        const r=s.snoRNAs[i], last=i===n-1;
+        const rf=r.rfam?`<a class="tag" style="--h:${H(r.rfam)}" href="${RFAM_URL+r.rfam}" target="_blank" rel="noopener" title="${esc(r.family)}">${esc(r.rfam)}</a>`:'<span class="none">–</span>';
+        const cl=r.clan?`<a class="tag" style="--h:${H(r.clan)}" href="${CLAN_URL+r.clan}" target="_blank" rel="noopener">${esc(r.clan)}</a>`:'<span class="none">–</span>';
+        h+=`<tr class="${i?'cont':''}${last?'':' grp'}">`+(i?'':`<td class="sp" rowspan="${n}">${esc(lab)}</td><td class="nm" rowspan="${n}">${esc(site)}</td>`)+
+           `<td class="sn" title="${esc(r.info)}">${esc(r.name)}${r.name===r.id?'':`<span class="id">${esc(r.id)}</span>`}</td><td>${rf}</td><td>${cl}</td></tr>`;
+      }
+    }
+    else if(ch!=='-'&&ch!=='.')h+=`<tr><td class="sp">${esc(lab)}</td><td class="no">${ch}</td><td></td><td></td><td></td></tr>`;
+    else h+=`<tr><td class="sp">${esc(lab)}</td><td class="no">gap</td><td></td><td></td><td></td></tr>`;
+  });
+  $('detail').innerHTML=h+'</tbody></table>';
+}
+const RFAM_URL='https://rfam.org/family/', CLAN_URL='https://rfam.org/clan/';
+function jump(c){
+  if(!visibleCols().includes(c)){$('compact').checked=false;$('hideIns').checked=false;render()}
+  inspect(c);const el=document.querySelector(`mark[data-c="${c}"],.str a[data-c="${c}"]`);
+  if(el)el.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
+function setMol(m){mol=m;sel=null;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.m===m));
+  $('detail').innerHTML='<h2>Column inspector</h2><p class="empty">Click a highlighted nucleotide or a mark in the strip above a block.</p>';render()}
+
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMol(b.dataset.m)});
+$('aln').addEventListener('click',e=>{const t=e.target.closest('[data-c]');if(t)inspect(+t.dataset.c)});
+$('consTbl').addEventListener('click',e=>{const t=e.target.closest('tr[data-c]');if(t)jump(+t.dataset.c)});
+$('consTbl').addEventListener('keydown',e=>{if(e.key==='Enter'){const t=e.target.closest('tr[data-c]');if(t)jump(+t.dataset.c)}});
+['hideIns','compact'].forEach(id=>$(id).addEventListener('change',render));
+$('minSp').addEventListener('input',()=>{$('minSpV').textContent=$('minSp').value;render()});
+let qt;$('q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(render,200)});
+$('hpGo').addEventListener('click',()=>{const c=M[mol].humanCol[$('hp').value];if(c!==undefined)jump(c);else $('hp').setCustomValidity('No such position in this rRNA'),$('hp').reportValidity()});
+$('hp').addEventListener('input',()=>$('hp').setCustomValidity(''));
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>D&&render(),200)});
+
+D=JSON.parse($('data').textContent);
+prep();renderRefs();setMol(Object.keys(M)[0]);
+document.fonts.addEventListener('loadingdone',()=>render());       // the letters may have become wider
+</script>
+</body>
+</html>
