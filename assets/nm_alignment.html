@@ -132,7 +132,6 @@ a.tag:hover{box-shadow:0 0 0 1px currentColor}
     <span><span class="sw" style="background:var(--site-bg);box-shadow:inset 0 0 0 1px var(--site)"></span>Nm site</span>
     <span><span class="sw" style="background:var(--site-lo)"></span>Nm site in a column below the species threshold</span>
     <span><span class="sw" style="background:transparent;box-shadow:inset 0 0 0 2px var(--hit)"></span>search match</span>
-    <span>Strip above each block: number of species with Nm in that column (▁ = 1 … █ = 8+)</span>
     <span id="clades" style="display:contents"></span>
   </div>
 
@@ -178,11 +177,16 @@ function prep(){
   $('stats').innerHTML=`<span><b>${nSp}</b> species</span><span><b>${cells.toLocaleString()}</b> Nm sites</span><span><b>${n.toLocaleString()}</b> site–snoRNA pairs</span>`+
     mols.map(m=>[m,M[m]]).map(([m,x])=>`<span>${m}: <b>${Object.keys(x.byCol).length}</b> Nm columns of ${x.a.length.toLocaleString()}</span>`).join('');
 }
+// A source, linked if it is in the references table; an rRNA source may go on after the name ("... Supp Info")
+function source(text){
+  const k=Object.keys(D.links).find(k=>text===k||text.startsWith(k+' '));
+  return k?`<a href="${esc(D.links[k].url)}" target="_blank" rel="noopener" title="${esc(D.links[k].journal)}">${esc(text)}</a>`:esc(text);
+}
 function renderRefs(){
   const mols=Object.keys(M);
   let h='<thead><tr><th>Species</th>'+mols.map(m=>`<th>${m} rRNA</th>`).join('')+'<th>Nm sites and guide snoRNAs</th></tr></thead><tbody>';
   for(const sp of D.order){const r=D.sources[sp];
-    h+=`<tr><td class="sp lab g${D.group[sp]}"><em>${esc(sp.replace('_',' '))}</em></td>`+mols.map(m=>`<td class="acc">${esc(r.rrna[m]??'–')}</td>`).join('')+`<td>${esc(r.references.join('; ')||'–')}</td></tr>`}
+    h+=`<tr><td class="sp lab g${D.group[sp]}"><em>${esc(sp.replace('_',' '))}</em></td>`+mols.map(m=>`<td class="acc">${source(r.rrna[m]??'–')}</td>`).join('')+`<td>${r.references.map(source).join('; ')||'–'}</td></tr>`}
   $('refTbl').innerHTML=h+'</tbody>';
 }
 function visibleCols(){
@@ -267,7 +271,7 @@ function inspect(c){
         const rf=r.rfam?`<a class="tag" style="--h:${H(r.rfam)}" href="${RFAM_URL+r.rfam}" target="_blank" rel="noopener" title="${esc(r.family)}">${esc(r.rfam)}</a>`:'<span class="none">–</span>';
         const cl=r.clan?`<a class="tag" style="--h:${H(r.clan)}" href="${CLAN_URL+r.clan}" target="_blank" rel="noopener">${esc(r.clan)}</a>`:'<span class="none">–</span>';
         h+=`<tr class="${i?'cont':''}${last?'':' grp'}">`+(i?'':`<td class="sp" rowspan="${n}">${esc(lab)}</td><td class="nm" rowspan="${n}">${esc(site)}</td>`)+
-           `<td class="sn" title="${esc(r.info)}">${esc(r.name)}${r.name===r.id?'':`<span class="id">${esc(r.id)}</span>`}</td><td>${rf}</td><td>${cl}</td></tr>`;
+           `<td class="sn">${esc(r.name)}${r.name===r.id?'':`<span class="id">${esc(r.id)}</span>`}</td><td>${rf}</td><td>${cl}</td></tr>`;
       }
     }
     else if(ch!=='-'&&ch!=='.')h+=`<tr><td class="sp">${esc(lab)}</td><td class="no">${ch}</td><td></td><td></td><td></td></tr>`;

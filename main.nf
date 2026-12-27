@@ -57,6 +57,14 @@ def dataFile(path) {
     return f
 }
 
+// Without this file the step still runs; an empty list stands for no file
+def optionalFile(path) {
+    if (path && !file(path).exists()) {
+        log.warn("${path} not found: the sources on the alignment page will have no links")
+    }
+    return path && file(path).exists() ? file(path) : []
+}
+
 workflow {
     if (!(params.stop_after in [null, 'align', 'map', 'group', 'homology', 'merge'])) {
         error("--stop_after must be 'align', 'map', 'group', 'homology' or 'merge', not '${params.stop_after}'")
@@ -141,6 +149,7 @@ workflow {
             SPECIES_TREE.out.clades,
             SPECIES_TREE.out.tree,
             file("${projectDir}/assets/nm_alignment.html", checkIfExists: true),
+            optionalFile(params.references),
             release,
         )
 

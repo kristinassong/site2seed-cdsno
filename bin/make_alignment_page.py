@@ -7,6 +7,7 @@ the snoRNAs that guide it in every species, with their Rfam family and clan from
 usage: make_alignment_page.py --site-columns site_columns.tsv --alignments *_cmalign.fa --pieces *_pieces.tsv
                               --snornas *_snoRNA.rfam.tsv --clades species_tree_clades.tsv --tree species_tree.nwk
                               --reference Homo_sapiens --release 15.2 --template nm_alignment.html --out page.html
+                              [--references references.tsv]
 """
 import argparse
 import csv
@@ -40,6 +41,20 @@ def reference_name(text):
     return SOURCES.get(text) or text.replace('_et_al_', ' et al. ').replace('_', ' ')
 
 
+def read_references(path):
+    """Name shown on the page -> its link and journal, from a table with reference, url and journal."""
+    out = {}
+    for r in read_tsv(path) if path else []:
+        if not r.get('reference') or 'url' not in r:
+            die(f'{path}: columns reference and url are required')
+        url = known(r['url'])
+        if url and not url.startswith(('https://', 'http://')):
+            die(f'{path}: {r["reference"]}: the url must start with https:// or http://')
+        if url:
+            out[reference_name(r['reference'])] = {'url': url, 'journal': known(r.get('journal'))}
+    return out
+
+
 def rrna_sources(path, pieces):
     """FASTA record -> where its sequence comes from (the text after the name)."""
     out = {}
@@ -51,7 +66,7 @@ def rrna_sources(path, pieces):
                     parts = [p['source'] for p in pieces[name]]
                     accessions = {p.split(':')[0] for p in parts}
                     source = f'{accessions.pop()} ({len(parts)} pieces)' if len(accessions) == 1 else '; '.join(parts)
-                out[name] = source.replace('_', ' ') if '_et_al_' in source else source
+                out[name] = reference_name(source) if '_et_al_' in source else source
     return out
 
 
@@ -59,15 +74,6 @@ def piece_label(name):
     """The part of a species' rRNA that a site's own numbering refers to, if its rRNA is in pieces."""
     m = re.search(r'_(alpha|beta)$|_frag(\d+)$', name)
     return '' if not m else {'alpha': 'α', 'beta': 'β'}.get(m[1]) or f'frag {m[2]}'
-
-
-def describe(r):
-    """How step 1 found the guide, for the tooltip of a snoRNA."""
-    box = known(r['guide_box']) or known(r['found_box'])
-    text = [f'box {box}'] if box else []
-    if known(r['box_distance']):
-        text.append(f'paired {r["box_distance"]} nt from box {r["distance_box"]}')
-    return '; '.join(text + [r['guide_check'].replace('_', ' ')])
 
 
 def main():
@@ -79,6 +85,7 @@ def main():
     ap.add_argument('--clades', required=True)
     ap.add_argument('--tree', required=True)
     ap.add_argument('--reference', required=True)
+    ap.add_argument('--references', help='links of the papers and databases')
     ap.add_argument('--release', required=True)
     ap.add_argument('--template', required=True)
     ap.add_argument('--out', required=True)
@@ -138,7 +145,7 @@ def main():
         guide = snorna[s, r['snorna_id']]
         site['snoRNAs'].append({'id': r['snorna_id'], 'name': known(guide['name']) or r['snorna_id'],
                                 'rfam': known(guide['rfam_id']), 'family': known(guide['rfam_family']),
-                                'clan': known(guide['clan_id']), 'info': describe(r)})
+                                'clan': known(guide['clan_id'])})
         for name in known(r['reference']).split(','):
             if name and reference_name(name) not in sources[s]['references']:
                 sources[s]['references'].append(reference_name(name))
@@ -148,7 +155,8 @@ def main():
         s['references'].sort()
 
     data = {'order': species, 'clades': clades, 'group': {s: clades.index(clade[s]) % 8 for s in species},
-            'reference': a.reference, 'release': a.release, 'sources': sources, 'alignments': alignments}
+            'reference': a.reference, 'release': a.release, 'links': read_references(a.references),
+            'sources': sources, 'alignments': alignments}
     with open(a.template) as fh:
         template = fh.read()
     if template.count('__DATA__') != 1:

@@ -67,6 +67,7 @@ process ALIGNMENT_PAGE {
     path clades
     path tree
     path template
+    path references
     val release
 
     output:
@@ -83,7 +84,7 @@ process ALIGNMENT_PAGE {
         --tree ${tree} \\
         --reference ${params.reference} \\
         --release ${release} \\
-        --template ${template} \\
+        --template ${template} ${references ? "--references ${references}" : ''} \\
         --out Nm_alignment.html
     """
 
