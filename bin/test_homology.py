@@ -16,8 +16,17 @@ unrelated pairs is estimated for each level from the scores; it is small between
 between distant ones, which therefore need more similarity. A level with fewer than --min-pairs same-site
 pairs uses the next wider one; --z-default is used if none has enough.
 
+Step 3 also gives groups of snoRNAs from two neighbouring columns with the same nucleotide
+(<rrna>_<column>-<column>), and of sites with several snoRNAs in one species only. Both are tested like a
+site, but do not count for the cutoffs. Sites in rRNA inserts are used for two_sites only if they are in a
+group, because the alignment says little there.
+
+Sites whose guide and box step 1 could not place (guide_check other_distance, other_box or not_found) take
+part too, but say nothing about boxes: they give no two_sites and no box_switch.
+
 Pairs that are not linked:
-  box_switch   the site is guided from box D in one and D' in the other. Never joined
+  box_switch   the site is guided from box D in one and D' in the other. Never joined. The same goes for
+               neighbouring sites, unless the two also share a site
   unrelated    as dissimilar as unrelated snoRNAs, between species so close that at least --min-detect
                of the same-site pairs are recognisably similar. Points to separate origins
   undecided    everything else. Between distant species even true relatives lose their similarity, so
@@ -54,6 +63,7 @@ from species_tree import parse_newick, tips                                 # no
 MATCH, MISMATCH, GAP = 2, -1, -2               # a hidden base (N) scores 0 against anything
 MIN_CONTROLS = 10                              # fewer control snoRNAs give no z
 SAME = 'same_species'
+UNPLACED = {'other_distance', 'other_box', 'not_found'}   # step 1 guide_check: which guide and box is not clear
 
 
 def die(msg):
@@ -295,7 +305,8 @@ def main():
     a = ap.parse_args()
 
     tree = Tree(a.tree)
-    seq = {(r['species'], r['snorna_id']): r['sequence'] for path in a.snornas for r in read_tsv(path)}
+    seq = {(r['species'], r['snorna_id']): r['sequence'] for path in a.snornas for r in read_tsv(path)
+           if r['usable'] == 'yes'}
     keys = sorted(seq)
     index = {k: i for i, k in enumerate(keys)}
     sp = np.array([k[0] for k in keys])
@@ -311,26 +322,39 @@ def main():
     for members in at_site.values():
         shares_site[np.ix_(sorted(members), sorted(members))] = True
 
-    usable = {'pass', 'degenerate_box', 'adjacent_site'}       # as in group_candidates.py
+    sites, neighbours, confirmed = {}, set(), set()            # sites: site -> {snoRNA: boxes used there}
+    placed = defaultdict(lambda: defaultdict(set))             # the same for neighbours, without unclear boxes
+    for path in a.groups:
+        for r in read_tsv(path):
+            i = index[r['species'], r['snorna_id']]
+            boxes = sites.setdefault(r['group_id'], {}).setdefault(i, set())
+            boxes.add(r['guide_box'] if r['guide_check'] in UNPLACED else r['found_box'])
+            if r['group_id'] != r['site_id']:
+                neighbours.add(r['group_id'])
+                if r['guide_check'] not in UNPLACED:
+                    placed[r['group_id']][i].add(r['found_box'])
+            confirmed.add((i, r['rrna'], r['alignment_column']))
+    if not sites:
+        die('no candidates in the group files')
+    for site in neighbours:                                    # possible relatives, so no controls for z
+        shares_site[np.ix_(sorted(sites[site]), sorted(sites[site]))] = True
+
     guides = {i: [dict(site=r['site_id'], rrna=r['rrna'], column=int(r['alignment_column']), box=r['found_box'],
                        start=int(r['guide_start']), end=int(r['guide_end']))
-                  for r in rows if r['guide_check'] in usable and r['in_model'] == 'yes']
+                  for r in rows if r['guide_check'] not in UNPLACED
+                  and (r['in_model'] == 'yes' or (i, r['rrna'], r['alignment_column']) in confirmed)]
               for i, rows in rows_of.items()}
 
     z = z_scores(all_scores([hide_guides(seq[k], rows_of[i]) for i, k in enumerate(keys)], a.cpus), sp, shares_site)
 
-    sites = {}                                                 # site -> {snoRNA: boxes used there}
-    for path in a.groups:
-        for r in read_tsv(path):
-            if r['candidate'] == 'yes':
-                boxes = sites.setdefault(r['site_id'], {}).setdefault(index[r['species'], r['snorna_id']], set())
-                boxes.add(r['found_box'])
-    if not sites:
-        die('no candidates in the group files')
+    # Neighbouring sites guided from different boxes
+    other_box = {(i, j) for boxes in placed.values() for i, j in itertools.combinations(sorted(boxes), 2)
+                 if not boxes[i] & boxes[j]}
 
     # Evidence for every same-site pair
     all_pairs, same_site, once = {}, defaultdict(list), set()
     for site, boxes in sorted(sites.items()):
+        several = len({sp[i] for i in boxes}) > 1              # sites of one species do not count for the cutoffs
         for i, j in itertools.combinations(sorted(boxes), 2):
             def box_at(k):
                 out = defaultdict(set)
@@ -340,9 +364,10 @@ def main():
             bi, bj = box_at(i), box_at(j)
             p = {'level': tree.between(sp[i], sp[j]), 'z': float(z[i, j]),
                  'two_sites': two_sites(guides[i], guides[j], a.site_shift),
-                 'switch': any(not bi[s] & bj[s] for s in bi.keys() & bj.keys())}
+                 'switch': any(not bi[s] & bj[s] for s in bi.keys() & bj.keys()) or
+                           (i, j) in other_box and not {r['site_id'] for r in rows_of[i]} & {r['site_id'] for r in rows_of[j]}}
             all_pairs[site, i, j] = p
-            if not p['switch'] and (i, j) not in once and not np.isnan(p['z']):
+            if site not in neighbours and several and not p['switch'] and (i, j) not in once and not np.isnan(p['z']):
                 once.add((i, j))                               # a pair sharing two sites counts once
                 same_site[p['level']].append(p['z'])
 

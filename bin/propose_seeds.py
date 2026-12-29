@@ -10,7 +10,7 @@ Rfam was not used to build the families. It is used here only to describe what w
               against joining the two (different boxes, or unrelated between close species) than for it
   unresolved  as split, but without such evidence. This is the smaller part: most of the snoRNAs that
               match the Rfam family are in another family of ours, and we cannot say if they belong together
-Rfam matches are read from the rfam_id column of the snoRNA tables (NA = no match).
+Rfam matches are read from the rfam_id column that step 2b adds to the snoRNA tables (NA = no match).
 
 A family gets an alignment if it has at least 2 species and --min-seqs different sequences (counting the
 Rfam SEED, if given). The others are listed in needs_homologs.tsv. Alignments are anchored on the boxes: box C, D' and D, and the guides
@@ -74,6 +74,10 @@ def run(*cmd):
     return p.stdout
 
 
+def rfam_id(record):
+    return record.get('rfam_id') or 'NA'
+
+
 # ------------------------------------------------------------------ boxes
 def mismatches(s, motif):
     s = s[:len(motif)]
@@ -89,15 +93,26 @@ def best_box(seq, motif, around, reach, first=0, last=None):
 
 def find_boxes(r, sites):
     """Box C (7 nt), D' and D (4 nt) of one of our snoRNAs, and the length of the guide next to D' and D."""
-    seq, guides = r['sequence'], {}
+    seq, guides, dp_guides = r['sequence'], {}, {}
     for s in sites:
-        if s['guide_start'] in ('', 'NA') or s['guide_check'] not in ('pass', 'degenerate_box', 'adjacent_site'):
+        if s['guide_start'] in ('', 'NA') or \
+                s['guide_check'] in ('other_distance', 'other_box', 'not_found'):      # guide not placed
             continue
         end = int(s['guide_end'])
         box = end + next((k for k in range(5) if seq[end + k:end + k + 4] == s['box_seq']), 0)
         length = box - int(s['guide_start']) + 1
-        if length > guides.get(s['found_box'], (0, 0))[1]:
+        if s['found_box'] == "D'":
+            dp_guides[box] = max(length, dp_guides.get(box, 0))
+        elif length > guides.get(s['found_box'], (0, 0))[1]:
             guides[s['found_box']] = (box, length)
+    # several annotated D' boxes (D' guides ending at different boxes): the first listed is aligned on
+    annotated = [int(v) - 1 for v in r['box_d_prime'].split(',')] if r['box_d_prime'] not in ('', 'NA') else []
+    if len(annotated) > 1:
+        if annotated[0] in dp_guides:
+            guides["D'"] = (annotated[0], dp_guides[annotated[0]])
+    elif dp_guides:
+        box = max(dp_guides, key=dp_guides.get)                 # longest; first site on a tie, as before
+        guides["D'"] = (box, dp_guides[box])
     out = {'guide': {}}
     d = int(r['box_d']) - 1                                    # box positions were set in step 1
     if 'D' in guides:
@@ -108,8 +123,8 @@ def find_boxes(r, sites):
     if "D'" in guides:
         dp, how = guides["D'"][0], 'guide'
         out['guide']["D'"] = guides["D'"][1]
-    elif r['box_d_prime'] != 'NA':
-        dp, how = int(r['box_d_prime']) - 1, 'annotated'
+    elif annotated:
+        dp, how = annotated[0], 'annotated'
     if dp is not None and not c + 7 <= dp <= d - 4:
         dp = None
     out.update(C=c, Dp=dp, D=d, how=how if dp is not None else 'none')
@@ -276,8 +291,15 @@ def one_family(job):
         info, dropped, own = {}, [], {}
         for m in members:
             r = records[m]
-            full = all(r[c] not in ('', 'NA') for c in ('accession', 'start', 'end'))
-            name = f'{r["accession"]}/{r["start"]}-{r["end"]}' if full else f'{r["species"]}|{r["snorna_id"]}'
+            # coordinates that step 1 flagged are not used as a name
+            full = not re.search('missing_(accession|start|end|strand)|bad_coordinates|length_mismatch', r['data_check'])
+            if full:                # Rfam style: a minus-strand sequence is named end-start (larger first)
+                a, b = r['start'], r['end']
+                if r.get('strand') in ('+', '-'):
+                    a, b = sorted((a, b), key=int, reverse=r['strand'] == '-')
+                name = f'{r["accession"]}/{a}-{b}'
+            else:
+                name = f'{r["species"]}|{r["snorna_id"]}'
             own[m] = re.sub(r'\s+', '_', name)
             info[own[m]] = {'family_id': fid, 'name': own[m], 'source': 'input', 'species': r['species'],
                             'accession': r['accession'], 'same_sequence_as': 'NA', 'length': len(r['sequence']),
@@ -339,7 +361,7 @@ def main():
     ap.add_argument('--pairs', required=True)
     ap.add_argument('--site-columns', required=True)
     ap.add_argument('--snornas', required=True, nargs='+')
-    ap.add_argument('--min-seqs', type=int, default=3)
+    ap.add_argument('--min-seqs', type=int, default=2)
     ap.add_argument('--rfam-seed')
     ap.add_argument('--cpus', type=int, default=1)
     ap.add_argument('--outdir', required=True)
@@ -348,7 +370,8 @@ def main():
     ap.add_argument('--sequences', default='sequences.tsv')
     a = ap.parse_args()
 
-    records = {f'{r["species"]}:{r["snorna_id"]}': r for path in a.snornas for r in read_tsv(path)}
+    records = {f'{r["species"]}:{r["snorna_id"]}': r for path in a.snornas for r in read_tsv(path)
+               if r['usable'] == 'yes'}
     sites = defaultdict(list)
     for s in read_tsv(a.site_columns):
         sites[f'{s["species"]}:{s["snorna_id"]}'].append(s)
@@ -372,7 +395,7 @@ def main():
     hits = defaultdict(lambda: defaultdict(list))
     for fid, f in families.items():
         for m in f['list']:
-            if records[m]['rfam_id'] not in ('', 'NA'):
+            if rfam_id(records[m]) != 'NA':
                 hits[records[m]['rfam_id']][fid].append(m)
     main_part, relation = {}, defaultdict(dict)
     for acc, parts in hits.items():
@@ -447,7 +470,7 @@ def main():
             'warnings': '; '.join(warnings) or 'NA', 'n_species': f['n_species'], 'n_snornas': f['n_snornas'],
             'ancestor': f['ancestor'],
             'rfam_families': ','.join(f'{acc}:{len(hits[acc][fid])}' for acc in f['accs']) or 'NA',
-            'members_without_rfam': sum(records[m]['rfam_id'] in ('', 'NA') for m in f['list']),
+            'members_without_rfam': sum(rfam_id(records[m]) == 'NA' for m in f['list']),
             'same_rfam_family_in': ','.join(f'{o}({acc},{r})' for acc, o, r in f['shared']) or 'NA',
             'alignment': 'NA', 'n_sequences': 'NA', 'n_from_rfam_seed': 'NA',
             'sites': f['sites'], 'evidence': f['evidence'], 'members': f['members']}

@@ -132,6 +132,14 @@ workflow {
             .map { _accession, rrna, fasta, cm, _ok -> [rrna, fasta, cm] }
     )
 
+    // One table with the rRNAs that are stored as pieces
+    ALIGN_RRNA.out.pieces.collectFile(
+        name: 'rrna_pieces.tsv',
+        keepHeader: true,
+        sort: { tsv -> tsv.name },
+        storeDir: "${params.outdir}/align_rrna",
+    )
+
     // 2d. Map sites to rRNA alignment columns
     if (params.stop_after != 'align') {
         MAP_SITES(
@@ -168,8 +176,9 @@ workflow COLUMNS_TO_SEEDS {
     clades
 
     main:
-    // 3. Group candidates by conserved site (one file per alignment column)
-    GROUP_CANDIDATES(site_columns, clades)
+    // 3. Group the snoRNAs to compare (one file per alignment column, or per pair of
+    //    neighbouring columns)
+    GROUP_CANDIDATES(site_columns, snornas_ch, clades)
 
     if (params.stop_after != 'group') {
         // 4. Test homology within each site, taking the species tree into account

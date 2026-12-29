@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Step 2d. Find the rRNA alignment column of every Nm site.
 
-Adds these columns to the validated site tables. Sites that step 1 could not check are left out.
+Puts the sites of all species in one table. Sites that step 1 could not check are left out, so every row can
+be used. Of the step 1 columns only those that the later steps use are kept; the details of the guide check
+are in <species>_modifications.validated.tsv. rRNAs stored as pieces (e.g. T. brucei 28S_beta) are joined
+before the alignment, but `position` stays the position in the piece. New columns:
   site_id             <rrna>_<alignment_column>; sites with the same site_id are at the same place
-  joined_position     position in the aligned rRNA. Differs from `position` only for rRNAs stored as
-                      pieces (e.g. T. brucei 28S_beta), which are joined before the alignment
   alignment_column    column in the alignment (1-based). Changes if species are added or removed
   model_position      position in the Rfam model. Does not change with the species used
   in_model            no = the base is in an insert: it does not fit the model, and bases sharing an
@@ -18,7 +19,9 @@ import argparse
 import csv
 import sys
 
-NEW = ['joined_position', 'alignment_column', 'model_position', 'in_model', 'reference_position']
+COLUMNS = ['site_id', 'species', 'snorna_id', 'rrna', 'rrna_name', 'position', 'nucleotide', 'alignment_column',
+           'model_position', 'in_model', 'reference_position', 'guide_box', 'found_box', 'box_seq', 'box_distance',
+           'guide_check', 'found_guide', 'guide_start', 'guide_end', 'reference']
 
 
 def die(msg):
@@ -87,10 +90,9 @@ def main():
         for r in read_tsv(path):
             pieces[r['piece_id']] = (r['joined_id'], int(r['start']))
 
-    out, header, skipped = [], None, 0
+    out, skipped = [], 0
     for path in a.sites:
         for r in read_tsv(path):
-            header = header or list(r)
             if r['guide_check'] == 'not_checked':      # a data problem, reported in step 1
                 skipped += 1
                 continue
@@ -115,7 +117,7 @@ def main():
 
     out.sort(key=lambda r: (r['rrna'], r['alignment_column'], r['species'], r['snorna_id'], r['joined_position']))
     with open(a.out, 'w', newline='') as fh:
-        w = csv.DictWriter(fh, ['site_id'] + header + NEW, delimiter='\t', lineterminator='\n')
+        w = csv.DictWriter(fh, COLUMNS, delimiter='\t', lineterminator='\n', extrasaction='ignore')
         w.writeheader()
         w.writerows(out)
 

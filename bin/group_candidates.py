@@ -1,28 +1,49 @@
 #!/usr/bin/env python3
-"""Step 3. Find conserved Nm sites and list the snoRNAs that guide each one.
+"""Step 3. Find the snoRNAs that are worth comparing: those that guide the same or a neighbouring Nm site.
 
-A site is conserved if at least --min-species species have a usable guide for it. Usable guides are
-those with guide_check pass, degenerate_box or adjacent_site. Sites in rRNA inserts (in_model = no)
-never count as conserved, because inserts are not reliably aligned between species.
+Sites with data problems were already left out in step 2. Every site is one of these (case in <summary>):
+  conserved    guided in --min-species or more species
+  one_species  guided by two or more snoRNAs, but in too few species. Often copies of one snoRNA; step 4
+               compares them, so that copies can be told from different snoRNAs
+  one_snorna   guided by a single snoRNA: nothing to compare, unless a neighbouring site matches
+  insert       like conserved, but in an rRNA insert (in_model = no), where species are not reliably aligned.
+               Compared as well
+Any site can also match a neighbouring one (neighbour_groups in <summary>, see below).
 
-<outdir>/<site_id>.tsv  one per conserved site: every snoRNA listed there. Only rows with
-                        candidate = yes go on to the homology test; the others are kept to be reviewed
-<summary>               every site, conserved or not
+<outdir>/<site_id>.tsv  one per site with two or more snoRNAs: the snoRNAs to compare in step 4
+<summary>               every site
+<neighbours>            pairs of neighbouring sites
+<no-partner>            snoRNAs without a candidate in another species, with their sequence. They may have
+                        homologs in species that are not in the input
+
+Neighbouring sites. A published position can be off by one, and the alignment can shift by one too. So two
+modified columns side by side with the same nucleotide also get a group (<rrna>_<column>-<column>.tsv), if
+together they come from --min-species species. Within one species the numbering is the same, so there they
+are most likely two real sites. The sites are never joined and keep their own group. Nothing else is asked
+here: like sharing a site, this only makes snoRNAs candidates. Guides and boxes are for step 4. Sites in
+rRNA inserts can take part.
 
 Clades come from step 1b (species_tree_clades.tsv) and are added as a column after species.
 
-usage: group_candidates.py --site-columns site_columns.tsv --clades species_tree_clades.tsv --min-species 2
-                           --outdir groups --summary conserved_sites.tsv
+usage: group_candidates.py --site-columns site_columns.tsv --snornas *_snoRNA.rfam.tsv
+                           --clades species_tree_clades.tsv --min-species 2
+                           --outdir groups --summary site_summary.tsv
+                           --neighbours neighbouring_sites.tsv --no-partner snornas_without_partner.tsv
 """
 import argparse
 import csv
 import os
 import sys
+from collections import defaultdict
 
-USABLE = {'pass', 'degenerate_box', 'adjacent_site'}
-SUMMARY = ['site_id', 'rrna', 'alignment_column', 'model_position', 'reference_position', 'conserved',
-           'n_species', 'n_clades', 'n_candidates', 'n_not_candidates', 'species', 'clades',
-           'species_without_usable_guide']
+SUMMARY = ['site_id', 'rrna', 'alignment_column', 'model_position', 'reference_position', 'case',
+           'neighbour_groups', 'n_species', 'n_clades', 'n_snornas', 'species', 'clades']
+GROUP = ['group_id', 'site_id', 'species', 'clade', 'snorna_id', 'rrna', 'rrna_name', 'position', 'nucleotide',
+         'alignment_column', 'guide_box', 'found_box', 'box_distance', 'guide_check', 'found_guide']
+NEIGHBOURS = ['group_id', 'rrna', 'nucleotide', 'n_species', 'site_a', 'case_a', 'snornas_a', 'site_b', 'case_b',
+              'snornas_b']
+NO_PARTNER = ['species', 'clade', 'snorna_id', 'name', 'sites', 'rfam_id', 'rfam_family', 'clan_id', 'accession',
+              'start', 'end', 'strand', 'sequence']
 
 
 def die(msg):
@@ -36,13 +57,21 @@ def write_tsv(path, header, rows):
         w.writerows(rows)
 
 
+def write_group(outdir, group, rows):
+    write_tsv(os.path.join(outdir, f'{group}.tsv'), GROUP,
+              [{'group_id': group, **{c: r[c] for c in GROUP[1:]}} for r in rows])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--site-columns', required=True)
+    ap.add_argument('--snornas', required=True, nargs='+')
     ap.add_argument('--clades', required=True)
     ap.add_argument('--min-species', required=True, type=int)
     ap.add_argument('--outdir', required=True)
     ap.add_argument('--summary', required=True)
+    ap.add_argument('--neighbours', required=True)
+    ap.add_argument('--no-partner', required=True)
     a = ap.parse_args()
     if a.min_species < 2:
         die('--min_species must be at least 2: a site in one species is not conserved')
@@ -50,28 +79,36 @@ def main():
     with open(a.clades, newline='') as fh:
         clade = {r['species']: r['clade'] for r in csv.DictReader(fh, delimiter='\t')}
 
+    snorna = {}
+    for path in a.snornas:
+        with open(path, newline='') as fh:
+            for r in csv.DictReader(fh, delimiter='\t'):
+                snorna[r['species'], r['snorna_id']] = r
+
     sites = {}
     with open(a.site_columns, newline='') as fh:
-        reader = csv.DictReader(fh, delimiter='\t')
-        header = [c for c in reader.fieldnames if c != 'clade']
-        header.insert(header.index('species') + 1, 'clade')
-        for r in reader:
+        for r in csv.DictReader(fh, delimiter='\t'):
             if r['species'] not in clade:
                 die(f'{a.clades}: no clade for {r["species"]}')
             r['clade'] = clade[r['species']]
-            usable = r['guide_check'] in USABLE and r['in_model'] == 'yes'
-            sites.setdefault(r['site_id'], []).append({'candidate': 'yes' if usable else 'no', **r})
+            sites.setdefault(r['site_id'], []).append(r)
 
     os.makedirs(a.outdir, exist_ok=True)
-    summary = []
+    summary, compared, partnered = [], False, set()       # partnered: compared with another species
     for site_id, rows in sites.items():
-        candidates = [r for r in rows if r['candidate'] == 'yes']
-        species = sorted({r['species'] for r in candidates})
-        groups = sorted({r['clade'] for r in candidates})
-        conserved = len(species) >= a.min_species
-        if conserved:
-            rows.sort(key=lambda r: (r['candidate'] == 'no', r['clade'], r['species'], r['snorna_id']))
-            write_tsv(os.path.join(a.outdir, f'{site_id}.tsv'), ['candidate'] + header, rows)
+        rows.sort(key=lambda r: (r['clade'], r['species'], r['snorna_id']))
+        species = sorted({r['species'] for r in rows})
+        groups = sorted({r['clade'] for r in rows})
+        n = len({(r['species'], r['snorna_id']) for r in rows})
+        if len(species) >= a.min_species:
+            case = 'conserved' if rows[0]['in_model'] == 'yes' else 'insert'
+        else:
+            case = 'one_species' if n > 1 else 'one_snorna'
+        if n > 1:
+            compared = True
+            write_group(a.outdir, site_id, rows)
+            if len(species) > 1:
+                partnered |= {(r['species'], r['snorna_id']) for r in rows}
         first = rows[0]
         summary.append({
             'site_id': site_id,
@@ -79,18 +116,48 @@ def main():
             'alignment_column': first['alignment_column'],
             'model_position': first['model_position'],
             'reference_position': first['reference_position'],
-            'conserved': 'yes' if conserved else 'no',
+            'case': case,
             'n_species': len(species),
             'n_clades': len(groups),
-            'n_candidates': len({(r['species'], r['snorna_id']) for r in candidates}),
-            'n_not_candidates': len({(r['species'], r['snorna_id']) for r in rows if r['candidate'] == 'no'}),
-            'species': ','.join(species) or 'NA',
-            'clades': ','.join(groups) or 'NA',
-            'species_without_usable_guide': ','.join(sorted({r['species'] for r in rows} - set(species))) or 'NA',
+            'n_snornas': n,
+            'species': ','.join(species),
+            'clades': ','.join(groups),
         })
-    write_tsv(a.summary, SUMMARY, summary)
-    if not any(s['conserved'] == 'yes' for s in summary):
-        die(f'no site has a usable guide in {a.min_species} or more species')
+
+    # Neighbouring sites: the snoRNAs that methylate the same nucleotide in two columns side by side
+    case = {s['site_id']: s['case'] for s in summary}
+    column = {(rows[0]['rrna'], int(rows[0]['alignment_column'])): rows for rows in sites.values()}
+    listed = lambda rows: ','.join(f'{r["species"]}:{r["snorna_id"]}' for r in rows)       # noqa: E731
+    neighbours, groups_at = [], defaultdict(list)
+    for (rrna, c), here in sorted(column.items()):
+        both = here, column.get((rrna, c + 1), [])
+        shared = sorted({r['nucleotide'] for r in both[0]} & {r['nucleotide'] for r in both[1]})
+        for nucleotide in shared:
+            x, y = ([r for r in rows if r['nucleotide'] == nucleotide] for rows in both)
+            species = {r['species'] for r in x + y}
+            if len(species) < a.min_species:
+                continue
+            group = f'{rrna}_{c}-{c + 1}' + (f'_{nucleotide}' if len(shared) > 1 else '')
+            write_group(a.outdir, group, x + y)
+            compared = True
+            partnered |= {(r['species'], r['snorna_id']) for r in x + y}
+            for rows in (x, y):
+                groups_at[rows[0]['site_id']].append(group)
+            neighbours.append({'group_id': group, 'rrna': rrna, 'nucleotide': nucleotide, 'n_species': len(species),
+                               'site_a': x[0]['site_id'], 'case_a': case[x[0]['site_id']], 'snornas_a': listed(x),
+                               'site_b': y[0]['site_id'], 'case_b': case[y[0]['site_id']], 'snornas_b': listed(y)})
+    write_tsv(a.neighbours, NEIGHBOURS, neighbours)
+    write_tsv(a.summary, SUMMARY, [{**s, 'neighbour_groups': ','.join(groups_at[s['site_id']]) or 'NA'} for s in summary])
+    if not compared:
+        die('nothing to compare: every site is guided by a single snoRNA, and no neighbouring sites have the same nucleotide')
+
+    where = defaultdict(list)
+    for r in (r for rows in sites.values() for r in rows):
+        if r['site_id'] not in where[r['species'], r['snorna_id']]:
+            where[r['species'], r['snorna_id']].append(r['site_id'])
+    write_tsv(a.no_partner, NO_PARTNER, [
+        {**{c: snorna[k].get(c, 'NA') for c in NO_PARTNER}, 'clade': clade[k[0]], 'sites': ','.join(where[k])}
+        for k in sorted(where) if k not in partnered])
 
 
 if __name__ == '__main__':
