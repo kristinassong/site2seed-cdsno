@@ -16,22 +16,25 @@ Any site can also match a neighbouring one (neighbour_groups in <summary>, see b
 <no-partner>            snoRNAs without a candidate in another species, with their sequence. They may have
                         homologs in species that are not in the input
 
-Neighbouring sites. A published position can be off by one, and the alignment can shift by one too. So two
-modified columns side by side with the same nucleotide also get a group (<rrna>_<column>-<column>.tsv), if
-together they come from --min-species species. Within one species the numbering is the same, so there they
-are most likely two real sites. The sites are never joined and keep their own group. Nothing else is asked
+Neighbouring sites. A guide can gain or lose one or two nucleotides next to its box, and then modifies another position
+in the rRNA (a slippery site), whatever nucleotide is there. A published position can be off by one, and the
+alignment can shift by one too. So two modified columns at most --max-distance apart (1 = side by side) also get a group
+(<rrna>_<column>-<column>.tsv), if together they have two or more snoRNAs. One species is enough: a copied gene can
+shift its guide as well. In <neighbours>, nucleotide is given once if it is the same at both sites, else for
+site_a/site_b (several at a site: G,U). The sites are never joined and keep their own group. Nothing else is asked
 here: like sharing a site, this only makes snoRNAs candidates. Guides and boxes are for step 4. Sites in
 rRNA inserts can take part.
 
 Clades come from step 1b (species_tree_clades.tsv) and are added as a column after species.
 
 usage: group_candidates.py --site-columns site_columns.tsv --snornas *_snoRNA.rfam.tsv
-                           --clades species_tree_clades.tsv --min-species 2
+                           --clades species_tree_clades.tsv --min-species 2 --max-distance 2
                            --outdir groups --summary site_summary.tsv
                            --neighbours neighbouring_sites.tsv --no-partner snornas_without_partner.tsv
 """
 import argparse
 import csv
+import itertools
 import os
 import sys
 from collections import defaultdict
@@ -68,6 +71,7 @@ def main():
     ap.add_argument('--snornas', required=True, nargs='+')
     ap.add_argument('--clades', required=True)
     ap.add_argument('--min-species', required=True, type=int)
+    ap.add_argument('--max-distance', required=True, type=int, help='columns between two neighbouring sites, 1 = side by side')
     ap.add_argument('--outdir', required=True)
     ap.add_argument('--summary', required=True)
     ap.add_argument('--neighbours', required=True)
@@ -75,6 +79,9 @@ def main():
     a = ap.parse_args()
     if a.min_species < 2:
         die('--min_species must be at least 2: a site in one species is not conserved')
+
+    if a.max_distance < 0:
+        die('--max_site_distance cannot be negative (0 = no neighbouring sites)')
 
     with open(a.clades, newline='') as fh:
         clade = {r['species']: r['clade'] for r in csv.DictReader(fh, delimiter='\t')}
@@ -124,32 +131,32 @@ def main():
             'clades': ','.join(groups),
         })
 
-    # Neighbouring sites: the snoRNAs that methylate the same nucleotide in two columns side by side
+    # Neighbouring sites: two modified columns at most --max-distance apart
     case = {s['site_id']: s['case'] for s in summary}
     column = {(rows[0]['rrna'], int(rows[0]['alignment_column'])): rows for rows in sites.values()}
     listed = lambda rows: ','.join(f'{r["species"]}:{r["snorna_id"]}' for r in rows)       # noqa: E731
     neighbours, groups_at = [], defaultdict(list)
-    for (rrna, c), here in sorted(column.items()):
-        both = here, column.get((rrna, c + 1), [])
-        shared = sorted({r['nucleotide'] for r in both[0]} & {r['nucleotide'] for r in both[1]})
-        for nucleotide in shared:
-            x, y = ([r for r in rows if r['nucleotide'] == nucleotide] for rows in both)
-            species = {r['species'] for r in x + y}
-            if len(species) < a.min_species:
-                continue
-            group = f'{rrna}_{c}-{c + 1}' + (f'_{nucleotide}' if len(shared) > 1 else '')
-            write_group(a.outdir, group, x + y)
-            compared = True
+    for (rrna, c), d in itertools.product(sorted(column), range(1, a.max_distance + 1)):
+        x, y = column[rrna, c], column.get((rrna, c + d), [])
+        species = {r['species'] for r in x + y}
+        if len({(r['species'], r['snorna_id']) for r in x + y}) < 2 or not y:      # one snoRNA can guide both sites
+            continue
+        group = f'{rrna}_{c}-{c + d}'
+        write_group(a.outdir, group, x + y)
+        compared = True
+        if len(species) > 1:
             partnered |= {(r['species'], r['snorna_id']) for r in x + y}
-            for rows in (x, y):
-                groups_at[rows[0]['site_id']].append(group)
-            neighbours.append({'group_id': group, 'rrna': rrna, 'nucleotide': nucleotide, 'n_species': len(species),
-                               'site_a': x[0]['site_id'], 'case_a': case[x[0]['site_id']], 'snornas_a': listed(x),
-                               'site_b': y[0]['site_id'], 'case_b': case[y[0]['site_id']], 'snornas_b': listed(y)})
+        for rows in (x, y):
+            groups_at[rows[0]['site_id']].append(group)
+        found = [','.join(sorted({r['nucleotide'] for r in rows})) for rows in (x, y)]
+        neighbours.append({'group_id': group, 'rrna': rrna, 'nucleotide': '/'.join(dict.fromkeys(found)),
+                           'n_species': len(species),
+                           'site_a': x[0]['site_id'], 'case_a': case[x[0]['site_id']], 'snornas_a': listed(x),
+                           'site_b': y[0]['site_id'], 'case_b': case[y[0]['site_id']], 'snornas_b': listed(y)})
     write_tsv(a.neighbours, NEIGHBOURS, neighbours)
     write_tsv(a.summary, SUMMARY, [{**s, 'neighbour_groups': ','.join(groups_at[s['site_id']]) or 'NA'} for s in summary])
     if not compared:
-        die('nothing to compare: every site is guided by a single snoRNA, and no neighbouring sites have the same nucleotide')
+        die('nothing to compare: every site is guided by a single snoRNA, and there are no neighbouring sites')
 
     where = defaultdict(list)
     for r in (r for rows in sites.values() for r in rows):

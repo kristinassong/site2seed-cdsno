@@ -1,5 +1,5 @@
 // 3. Find the snoRNAs to compare, one file per site: sites guided in several species, and sites with
-//    several snoRNAs in one species. Two neighbouring sites with the same nucleotide also get a
+//    several snoRNAs in one species. Two neighbouring sites (at most max_site_distance nt apart) also get a
 //    file. Sharing a site only makes snoRNAs candidates; it is not evidence of homology. snoRNAs without a
 //    candidate in another species are listed apart.
 process GROUP_CANDIDATES {
@@ -21,6 +21,7 @@ process GROUP_CANDIDATES {
         --snornas ${snornas} \\
         --clades ${clades} \\
         --min-species ${params.min_species} \\
+        --max-distance ${params.max_site_distance} \\
         --outdir groups \\
         --summary site_summary.tsv \\
         --neighbours neighbouring_sites.tsv \\

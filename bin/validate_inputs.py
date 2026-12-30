@@ -29,8 +29,9 @@ Given values always win: they are checked and flagged, never replaced.
 
 Boxes: a given box position is used as it is and checked against the motif (C: RUGAUGA starting at
 the given position, D and D': CUGA). Box C or D without a position is searched for near the 5' or 3'
-end. box_d_prime may list several positions, separated by commas, when D' guides end at different boxes;
-all are checked, and the first is the preferred one (step 6 aligns on it).
+end. Box C is only accepted with at most 2 mismatches and before the first guide; if there is none, box_c
+stays NA (often a sequence that is cut off at its 5' end). box_d_prime may list several positions, separated by commas, when D' guides end at different boxes;
+all are checked, and the first is the preferred one (step 5 aligns on it).
   box_check  ok, or the problems: c_weak, d_weak, dp_weak (2 mismatches to the motif),
              no_c, no_d, dp_mismatch (more than 2), box_order (boxes not in the order C, D', C', D)
   box_note   c_found, d_found: the position was searched for, not given
@@ -99,6 +100,7 @@ SITE_REQUIRED = SITE_COLUMNS[:6]
 SNORNA_REQUIRED = SNORNA_COLUMNS[:3] + ['accession', 'start', 'end', 'strand']
 BOXES = ['box_c', 'box_d_prime', 'box_c_prime', 'box_d']
 MAX_DISTANCE = 5 + SHIFT_RANGE
+MIN_GUIDE = 10                                     # a box C that was searched for cannot be in the last 10 nt of a guide
 MIN_LENGTH = 40                                    # shorter sequences cannot hold boxes C and D and a guide
 USUAL_LENGTH = (60, 200)          # snoRNAs outside this range get the note unusual_length
 SITE_OUT = ['species', 'snorna_id', 'rrna', 'rrna_name', 'rrna_record', 'position', 'nucleotide',
@@ -108,7 +110,7 @@ SITE_OUT = ['species', 'snorna_id', 'rrna', 'rrna_name', 'rrna_record', 'positio
             'nearby_position']
 SNORNA_OUT = SNORNA_COLUMNS + ['data_check', 'data_note', 'usable', 'box_check', 'box_note']
 FLAGS_OUT = ['species', 'table', 'snorna_id', 'site', 'check', 'detail']
-BOX_WORDS = {'c_weak': 'box C has 2 mismatches to RUGAUGA', 'no_c': 'no box C: more than 2 mismatches to RUGAUGA',
+BOX_WORDS = {'c_weak': 'box C has 2 mismatches to RUGAUGA', 'no_c': 'no box C: more than 2 mismatches to RUGAUGA, or not given and not found',
              'd_weak': 'box D has 2 mismatches to CUGA', 'no_d': 'no box D: more than 2 mismatches to CUGA',
              'dp_weak': "box D' has 2 mismatches to CUGA", 'dp_mismatch': "box D' has more than 2 mismatches to CUGA",
              'box_order': "the boxes are not in the order C, D', C', D",
@@ -184,8 +186,16 @@ def mismatches(s, motif):
     return sum(c not in m for c, m in zip(s, motif)) + len(motif) - len(s[:len(motif)])
 
 
-def check_boxes(r):
-    """Box positions (0-based, None if absent) and the box_check flags of one snoRNA."""
+def search_box_c(seq, first_box):
+    """Best start of box C (0-based), or None. first_box is the first box with a guide in front of it: box C must
+    end before the last MIN_GUIDE nt of that guide, and have at most 2 mismatches."""
+    starts = [i for i in range(min(30, first_box - MIN_GUIDE - 7 + 1)) if mismatches(seq[i:], MOTIF_C) <= 2]
+    return min(starts, key=lambda i: (mismatches(seq[i:], MOTIF_C) + 0.02 * i, i), default=None)
+
+
+def check_boxes(r, guided=()):
+    """Box positions (0-based, None if absent) and the box_check flags of one snoRNA. guided: starts of the boxes at
+    which a guide was placed; they limit where box C can be."""
     seq, flags, notes, pos = r['sequence'], [], [], {'given': set()}
     for c in BOXES:
         if r[c] == 'NA':
@@ -212,9 +222,11 @@ def check_boxes(r):
         notes.append('d_found')
     d = pos['box_d']
     if pos['box_c'] is None:
-        pos['box_c'] = min(range(0, max(1, min(30, d - 7))),
-                           key=lambda i: (mismatches(seq[i:], MOTIF_C) + 0.02 * i, i))
-        notes.append('c_found')
+        pos['box_c'] = search_box_c(seq, min([d, *pos['d_primes'], *guided]))
+        if pos['box_c'] is None:
+            flags.append('no_c')
+        else:
+            notes.append('c_found')
     checks = [(pos['box_c'], MOTIF_C, 'c'), (pos['box_d'], MOTIF_D, 'd')] + [(p, MOTIF_D, 'dp') for p in pos['d_primes']]
     for p, motif, name in checks:
         if p is None:
@@ -224,7 +236,7 @@ def check_boxes(r):
         if flag and flag not in flags:
             flags.append(flag)
     # every D' box must lie between box C and box C' (or D)
-    order = [pos['box_c']] + sorted(pos['d_primes']) + [pos[c] for c in ('box_c_prime', 'box_d') if pos[c] is not None]
+    order = [p for p in (pos['box_c'], *sorted(pos['d_primes']), pos['box_c_prime'], pos['box_d']) if p is not None]
     if order != sorted(order):
         flags.append('box_order')
     for guide, box in column_guides(r):
@@ -461,6 +473,7 @@ def main():
             continue
         for guide, _ in column_guides(r, missing=True):
             flag('guide_not_in_sequence', f'guide {guide} is not in the sequence')
+        r['given_boxes'] = {c: r[c] for c in BOXES}
         boxes[r['snorna_id']] = check_boxes(r)
         snornas[r['snorna_id']] = r
 
@@ -610,6 +623,7 @@ def main():
         if options:
             r['guide_check'] = 'shifted'
             r['nearby_position'] = max(options)[2]
+    guided = {}                                    # snoRNA -> starts of the boxes with a guide in front of them
     for r in kept:
         r['usable'] = 'yes'
         sno, bx, g = snornas[r['snorna_id']]['sequence'], boxes[r['snorna_id']], duplex[id(r)]
@@ -618,6 +632,7 @@ def main():
         if at_box:
             r['box_distance'] = 6 if r['guide_check'] == 'plus_6' else 5
             start = g['i'] + r['box_distance']
+            guided.setdefault(r['snorna_id'], set()).add(start)
             label = "D'" if start in bx['d_primes'] else 'D' if start == bx['box_d'] else f'unannotated {sno[start:start + 4]}'
             r['distance_box'] = f'{label} ({start + 1})'
         else:
@@ -627,6 +642,15 @@ def main():
             r['guide_check'] = {'NA': 'not_found', 5: 'other_box'}.get(r['box_distance'], 'other_distance')
         else:
             r['guide_check'] = WORDS.get(r['guide_check'], r['guide_check'])
+
+    # box C was searched for before the guides were placed: search again if it is in or after a guide
+    for i, starts in guided.items():
+        r = snornas[i]
+        if 'c_found' in r['box_note'] and boxes[i]['box_c'] + 7 > min(starts) - MIN_GUIDE:
+            problems = list(r['problems'])
+            r.update(r['given_boxes'])
+            boxes[i] = check_boxes(r, starts)
+            r['problems'] = problems               # the first check has already listed them
 
     # flags, in words
     flags = []

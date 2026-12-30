@@ -5,9 +5,6 @@ include { VALIDATE_INPUTS; SPECIES_TREE; CHECK_COORDINATES } from './modules/val
 include { DOWNLOAD_RFAM; LABEL_RFAM     } from './modules/rfam'
 include { ALIGN_RRNA; MAP_SITES; ALIGNMENT_PAGE } from './modules/map_sites'
 include { GROUP_CANDIDATES              } from './modules/group_candidates'
-include { TEST_HOMOLOGY                 } from './modules/test_homology'
-include { MERGE_GROUPS                  } from './modules/merge_groups'
-include { PROPOSE_SEEDS                 } from './modules/propose_seeds'
 
 // Rfam covariance model of each rRNA (eukaryotic)
 def rrnaModels() {
@@ -58,16 +55,16 @@ def dataFile(path) {
 }
 
 // Without this file the step still runs; an empty list stands for no file
-def optionalFile(path) {
+def optionalFile(path, without) {
     if (path && !file(path).exists()) {
-        log.warn("${path} not found: the sources on the alignment page will have no links")
+        log.warn("${path} not found: ${without}")
     }
     return path && file(path).exists() ? file(path) : []
 }
 
 workflow {
-    if (!(params.stop_after in [null, 'align', 'map', 'group', 'homology', 'merge'])) {
-        error("--stop_after must be 'align', 'map', 'group', 'homology' or 'merge', not '${params.stop_after}'")
+    if (!(params.stop_after in [null, 'align', 'map', 'group'])) {
+        error("--stop_after must be 'align', 'map' or 'group', not '${params.stop_after}'")
     }
 
     // One entry per species: [ meta, sites table, snoRNA table ]
@@ -157,47 +154,16 @@ workflow {
             SPECIES_TREE.out.clades,
             SPECIES_TREE.out.tree,
             file("${projectDir}/assets/nm_alignment.html", checkIfExists: true),
-            optionalFile(params.references),
+            optionalFile(params.references, 'the sources on the alignment page will have no links'),
             release,
         )
 
         if (params.stop_after != 'map') {
-            COLUMNS_TO_SEEDS(MAP_SITES.out.site_columns, snornas_ch, SPECIES_TREE.out.tree, SPECIES_TREE.out.clades)
+            // 3. Group the snoRNAs to compare (one file per alignment column, or per pair of
+            //    columns at most max_site_distance apart)
+            GROUP_CANDIDATES(MAP_SITES.out.site_columns, snornas_ch, SPECIES_TREE.out.clades)
+
+            // Steps 4 (candidate families) and 5 (SEED proposals) are in development
         }
-    }
-}
-
-// Steps 3 to 6
-workflow COLUMNS_TO_SEEDS {
-    take:
-    site_columns
-    snornas_ch
-    tree
-    clades
-
-    main:
-    // 3. Group the snoRNAs to compare (one file per alignment column, or per pair of
-    //    neighbouring columns)
-    GROUP_CANDIDATES(site_columns, snornas_ch, clades)
-
-    if (params.stop_after != 'group') {
-        // 4. Test homology within each site, taking the species tree into account
-        TEST_HOMOLOGY(GROUP_CANDIDATES.out.groups, site_columns, snornas_ch, tree)
-    }
-
-    if (!(params.stop_after in ['group', 'homology'])) {
-        // 5. Merge groups across sites, so each snoRNA ends up in one family
-        MERGE_GROUPS(TEST_HOMOLOGY.out.clusters, TEST_HOMOLOGY.out.pairs, tree)
-    }
-
-    if (!(params.stop_after in ['group', 'homology', 'merge'])) {
-        // 6. Propose new and revised SEED alignments
-        PROPOSE_SEEDS(
-            MERGE_GROUPS.out.families,
-            TEST_HOMOLOGY.out.pairs,
-            site_columns,
-            snornas_ch,
-            params.rfam_seed ? file(params.rfam_seed, checkIfExists: true) : [],
-        )
     }
 }
